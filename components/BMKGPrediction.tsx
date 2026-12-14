@@ -1,51 +1,12 @@
 "use client"
 
 import { useEffect, useState, useMemo } from "react"
-import { fetchBMKGData, BMKGOutputData } from "@/lib/FetchingBMKGPrediction"
+import { fetchBMKGData, normalizeBMKGPayload, type BMKGOutputData } from "@/lib/FetchingBMKGPrediction"
 
 type Props = {
   className?: string
   limit?: number // number of forecast items to show
-}
-
-// Helper: deep flatten arrays
-function deepFlatten(arr: any[]): any[] {
-  return arr.reduce((acc: any[], v: any) => {
-    if (Array.isArray(v)) return acc.concat(deepFlatten(v))
-    acc.push(v)
-    return acc
-  }, [])
-}
-
-// Helper: normalize varied BMKG response shapes into BMKGOutputData[]
-function normalizeBMKGResponse(input: any): BMKGOutputData[] {
-  // If it's already an array of forecast objects (has "t", "weather_desc", etc.)
-  if (Array.isArray(input) && input.length && typeof input[0] === "object" && ("t" in input[0] || "weather_desc" in input[0])) {
-    return input as BMKGOutputData[]
-  }
-
-  // If it has a "data" property with nested arrays and cuaca
-  if (input && Array.isArray(input.data)) {
-    const groups = deepFlatten(input.data)
-    const forecasts = groups.flatMap((grp: any) => {
-      if (grp && Array.isArray(grp.cuaca)) {
-        return deepFlatten(grp.cuaca)
-      }
-      return []
-    })
-    return forecasts as BMKGOutputData[]
-  }
-
-  // If it's nested arrays directly (e.g., [ [{ lokasi, cuaca: [...] }] ])
-  if (Array.isArray(input)) {
-    const flattened = deepFlatten(input)
-    const withCuaca = flattened.find((x: any) => x && Array.isArray(x.cuaca))
-    if (withCuaca) {
-      return deepFlatten(withCuaca.cuaca) as BMKGOutputData[]
-    }
-  }
-
-  return []
+  adm4?: string
 }
 
 // Helper: robust date parsing for "YYYY-MM-DD HH:mm:ss" or ISO
@@ -112,7 +73,7 @@ function WindDirectionIndicator({ deg }: { deg: number | null }) {
   )
 }
 
-export default function BMKGNowcasting({ className, limit = 6}: Props) {
+export default function BMKGNowcasting({ className, limit = 6, adm4 }: Props) {
   const [data, setData] = useState<BMKGOutputData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -120,17 +81,17 @@ export default function BMKGNowcasting({ className, limit = 6}: Props) {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    fetchBMKGData()
-      .then((res: any) => {
+    fetchBMKGData(adm4)
+      .then((res) => {
         if (!cancelled) {
-          const normalized = normalizeBMKGResponse(res)
-          setData(normalized || [])
+          const normalized = normalizeBMKGPayload(res)
+          setData(normalized)
           setError(null)
         }
       })
-      .catch((e: any) => {
+      .catch((e: unknown) => {
         if (!cancelled) {
-          setError(typeof e?.message === "string" ? e.message : "Gagal memuat data BMKG")
+          setError(e instanceof Error ? e.message : "Gagal memuat data BMKG")
         }
       })
       .finally(() => {
@@ -139,7 +100,7 @@ export default function BMKGNowcasting({ className, limit = 6}: Props) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [adm4])
 
   const items = useMemo(() => {
     const sorted = [...data].sort((a, b) => {

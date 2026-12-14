@@ -38,23 +38,33 @@ export default function WeatherInterpretation({ data }: WeatherInterpretationPro
   )
 
   useEffect(() => {
-    if (data.temperatures.length > 0 && data.humidity.length > 0 && data.pressure.length > 0) {
-      // Get the latest values
-      const latestIndex = data.timestamps.length - 1
-      const temperature = data.temperatures[latestIndex] || 0
-      const humidity = data.humidity[latestIndex] || 0
-      const pressure = data.pressure[latestIndex] || 0
+    const timestamps = data?.timestamps ?? []
+    const temperatures = data?.temperatures ?? []
+    const humidity = data?.humidity ?? []
+    const pressure = data?.pressure ?? []
+
+    const minLen = Math.min(timestamps.length, temperatures.length, humidity.length, pressure.length)
+    if (minLen > 0) {
+      const latestIndex = minLen - 1
+      const temperature = Number(temperatures[latestIndex])
+      const rh = Number(humidity[latestIndex])
+      const press = Number(pressure[latestIndex])
+      const rainRate = Number(data?.rainrate?.[latestIndex] ?? 0)
+
+      if (!Number.isFinite(temperature) || !Number.isFinite(rh) || !Number.isFinite(press)) {
+        return
+      }
 
       // Interpret the weather
-      const weatherInterpretation = interpretWeather(temperature, humidity, pressure)
+      const weatherInterpretation = interpretWeather(temperature, rh, press, Number.isFinite(rainRate) ? rainRate : 0)
       setInterpretation(weatherInterpretation)
 
       // Get activity recommendations
-      const activityRecommendations = getActivityRecommendations(temperature, humidity, pressure)
+      const activityRecommendations = getActivityRecommendations(temperature, rh, Number.isFinite(rainRate) ? rainRate : 0)
       setRecommendations(activityRecommendations)
 
       // Calculate THI (comfort index)
-      const thi = calculateTHI(temperature, humidity)
+      const thi = calculateTHI(temperature, rh)
       setHumidexValue(thi)
       setHumidexComfort(getTHIComfort(thi))
     }
@@ -62,9 +72,10 @@ export default function WeatherInterpretation({ data }: WeatherInterpretationPro
 
   if (!interpretation || !humidexComfort) return null
 
-  // Map icon string to Lucide component
-  const getIconComponent = (iconName: string): LucideIcon => {
-    switch (iconName) {
+  // Resolve Lucide component (supports direct component or legacy string name)
+  const getIconComponent = (iconValue: LucideIcon | string): LucideIcon => {
+    if (typeof iconValue !== "string") return iconValue
+    switch (iconValue) {
       case "sun":
         return Sun
       case "cloud":

@@ -14,6 +14,7 @@
  * @returns THI value
  */
 export function calculateTHI(temperature: number, humidity: number): number {
+  if (!Number.isFinite(temperature) || !Number.isFinite(humidity)) return NaN
   const thi = temperature - (0.55 - 0.0055 * humidity) * (temperature - 14.5)
   return Math.round(thi * 10) / 10 // Round to 1 decimal place
 }
@@ -25,6 +26,13 @@ export function calculateTHI(temperature: number, humidity: number): number {
  * @returns Object with comfort level description and color
  */
 export function getTHIComfort(thi: number): { level: string; description: string; color: string } {
+  if (!Number.isFinite(thi)) {
+    return {
+      level: "Unavailable",
+      description: "Temperature or humidity data is unavailable",
+      color: "text-muted-foreground",
+    }
+  }
   if (thi < 21) {
     return {
       level: "Comfortable",

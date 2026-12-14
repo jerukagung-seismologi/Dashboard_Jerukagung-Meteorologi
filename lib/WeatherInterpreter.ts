@@ -1,15 +1,16 @@
-import { Sun, CloudRain, CloudLightning, ThermometerSun, CloudDrizzle, CloudSun, CloudFog, Wind, Umbrella, Tent } from "lucide-react"
+import { Sun, CloudRain, CloudLightning, ThermometerSun, CloudDrizzle, CloudSun, CloudFog, Wind, Umbrella, type LucideIcon } from "lucide-react"
 
 export type WeatherCondition = {
   condition: string
   description: string
-  icon: any // Lucide icon component
+  icon: LucideIcon
   color: string // Tailwind color class
 }
 
 // Helper: Menghitung Heat Index (Suhu yang dirasakan tubuh)
 // Rumus sederhana Rothfusz regression (valid untuk T > 27C & RH > 40%)
 function calculateHeatIndex(t: number, rh: number): number {
+  if (!Number.isFinite(t) || !Number.isFinite(rh)) return t;
   if (t < 27) return t; // Heat index tidak berlaku di suhu sejuk
   
   const c1 = -8.78469475556;
@@ -27,13 +28,22 @@ function calculateHeatIndex(t: number, rh: number): number {
 }
 
 export function interpretWeather(temperature: number, humidity: number, pressure: number, rainRate: number = 0): WeatherCondition {
-  
+  if (!Number.isFinite(temperature) || !Number.isFinite(humidity) || !Number.isFinite(pressure)) {
+    return {
+      condition: "Data Tidak Lengkap",
+      description: "Data sensor belum lengkap untuk interpretasi kondisi cuaca.",
+      icon: CloudSun,
+      color: "text-muted-foreground",
+    }
+  }
+
+  const safeRainRate = Number.isFinite(rainRate) ? rainRate : 0;
   const heatIndex = calculateHeatIndex(temperature, humidity);
 
   // --- 1. KONDISI EKSTREM & BAHAYA ---
 
   // Hujan Badai / Ekstrem (Rain Rate > 20 mm/jam atau Tekanan Drop Drastis)
-  if (rainRate > 20 || (pressure < 1007 && humidity > 90)) {
+  if (safeRainRate > 20 || (pressure < 1007 && humidity > 90)) {
     return {
       condition: "Hujan Badai Ekstrem",
       description: "Waspada! Curah hujan sangat tinggi berpotensi banjir dan angin kencang.",
@@ -54,7 +64,7 @@ export function interpretWeather(temperature: number, humidity: number, pressure
 
   // --- 2. KONDISI HUJAN (Mengutamakan Rain Rate jika ada) ---
 
-  if (rainRate > 10) {
+  if (safeRainRate > 10) {
     return {
       condition: "Hujan Lebat",
       description: "Hujan deras mengguyur. Jarak pandang mungkin terbatas.",
@@ -63,7 +73,7 @@ export function interpretWeather(temperature: number, humidity: number, pressure
     }
   }
 
-  if (rainRate > 0.5) { // Hujan Sedang
+  if (safeRainRate > 0.5) { // Hujan Sedang
     return {
       condition: "Hujan Sedang",
       description: "Hujan turun dengan intensitas sedang. Siapkan payung/jas hujan.",
@@ -73,7 +83,7 @@ export function interpretWeather(temperature: number, humidity: number, pressure
   }
 
   // Gerimis atau Kondisi Mau Hujan (Lembab Tinggi + Tekanan Rendah)
-  if (rainRate > 0 || (humidity > 85 && pressure < 1008 && temperature < 28)) {
+  if (safeRainRate > 0 || (humidity > 85 && pressure < 1008 && temperature < 28)) {
     return {
       condition: "Gerimis / Mendung Tebal",
       description: "Cuaca mendung gelap atau gerimis halus. Potensi hujan tinggi.",
@@ -145,18 +155,20 @@ export function interpretWeather(temperature: number, humidity: number, pressure
 
 // --- REKOMENDASI AKTIVITAS (LOKAL INDONESIA) ---
 export function getActivityRecommendations(t: number, h: number, rain: number = 0): string[] {
+  if (!Number.isFinite(t) || !Number.isFinite(h)) return []
+  const safeRain = Number.isFinite(rain) ? rain : 0
   const recs: string[] = []
   const hi = calculateHeatIndex(t, h);
 
   // 1. Rekomendasi Jemuran (Paling Penting buat Emak-emak)
-  if (rain === 0 && h < 70 && t > 28) {
+  if (safeRain === 0 && h < 70 && t > 28) {
     recs.push("☀️ Waktu terbaik menjemur pakaian! (Cepat kering)")
-  } else if (rain > 0 || (h > 85 && t < 28)) {
+  } else if (safeRain > 0 || (h > 85 && t < 28)) {
     recs.push("🌧️ Angkat jemuran! Potensi hujan atau udara terlalu lembab.")
   }
 
   // 2. Olahraga / Aktivitas Fisik
-  if (rain === 0 && t >= 22 && t <= 30 && hi < 35) {
+  if (safeRain === 0 && t >= 22 && t <= 30 && hi < 35) {
     recs.push("🏃 Cuaca enak buat jogging atau sepedaan.")
   } else if (hi >= 35 && hi < 40) {
     recs.push("⚠️ Kalau mau olahraga, kurangi intensitas. Rawan dehidrasi.")
@@ -172,9 +184,9 @@ export function getActivityRecommendations(t: number, h: number, rain: number = 
   }
 
   // 4. Pertanian / Tanaman (Opsional)
-  if (rain === 0 && t > 30) {
+  if (safeRain === 0 && t > 30) {
     recs.push("💧 Siram tanaman sore ini, penguapan tinggi.")
-  } else if (rain > 20) {
+  } else if (safeRain > 20) {
     recs.push("🌱 Cek saluran air kebun, waspada genangan.")
   }
 

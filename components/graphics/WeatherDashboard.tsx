@@ -11,6 +11,15 @@ import { findVillageByName } from "@/lib/kebumen-villages";
 // --- Tipe dan Helper ---
 type SelectedDay = "today" | "tomorrow" | "dayAfter";
 
+function parseBMKGDate(value?: string): Date | null {
+  if (!value || typeof value !== "string") return null;
+  const candidate = value.includes("T") ? value : value.replace(" ", "T");
+  const parsed = new Date(candidate);
+  if (!Number.isNaN(parsed.getTime())) return parsed;
+  const fallback = new Date(value);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
 const getDayIndex = (date: Date): number => {
   const startOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const today = new Date();
@@ -99,8 +108,8 @@ export default function WeatherDashboard() {
     const targetDayIndex = dayIndexMap[selectedDay];
     
     return bmkgData.filter(p => {
-      if (!p.local_datetime) return false;
-      const forecastDate = new Date(p.local_datetime);
+      const forecastDate = parseBMKGDate(p.local_datetime || p.datetime);
+      if (!forecastDate) return false;
       return getDayIndex(forecastDate) === targetDayIndex;
     });
   }, [bmkgData, selectedDay]);
@@ -125,18 +134,22 @@ export default function WeatherDashboard() {
               <CalendarClock className="h-6 w-6 text-gray-600 dark:text-gray-300" />
               <span>Prakiraan Cuaca BMKG - {location?.name || "N/A"}</span>
             </CardTitle>
-            {bmkgData[0]?.analysis_date && (
-              <p className="text-xs text-muted-foreground mt-1 ml-9">
-                Analisis:{" "}
-                {new Date(bmkgData[0].analysis_date).toLocaleString("id-ID", {
-                  day: "2-digit",
-                  month: "short",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}{" "}
-                WIB
-              </p>
-            )}
+            {(() => {
+              const analysisDate = parseBMKGDate(bmkgData[0]?.analysis_date);
+              if (!analysisDate) return null;
+              return (
+                <p className="text-xs text-muted-foreground mt-1 ml-9">
+                  Analisis:{" "}
+                  {analysisDate.toLocaleString("id-ID", {
+                    day: "2-digit",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}{" "}
+                  WIB
+                </p>
+              );
+            })()}
           </div>
 
           {/* Kanan (desktop) / Bawah judul (mobile): Selector Hari */}
@@ -163,22 +176,25 @@ export default function WeatherDashboard() {
       <CardContent>
         {filteredForecasts.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-            {filteredForecasts.map((forecast) => {
+            {filteredForecasts.map((forecast, idx) => {
               const dirDeg = normalizeDeg(forecast.wd_deg);
               const dirLabel = forecast.wd || degreesToCompass(dirDeg ?? undefined);
-              const visKm = typeof forecast.vs === "number" && Number.isFinite(forecast.vs) ? (forecast.vs / 1000).toFixed(1) : null;
               const imageSrc = forecast.image ? encodeURI(forecast.image) : null;
+              const forecastDate = parseBMKGDate(forecast.local_datetime || forecast.datetime);
+              const timeLabel = forecastDate
+                ? forecastDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+                : (forecast.time_index || "—");
 
               return (
-                <div key={forecast.datetime} className="flex flex-col p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700/50">
+                <div key={forecast.datetime || forecast.local_datetime || idx} className="flex flex-col p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700/50">
                   <p className="text-center font-semibold text-sm mb-2">
-                    {new Date(forecast.local_datetime).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB
+                    {timeLabel} WIB
                   </p>
                   <div className="flex items-center justify-center gap-2 my-1">
-                    {imageSrc && <img src={imageSrc} alt={forecast.weather_desc} className="w-12 h-12 object-contain" width="48" height="48" />}
+                    {imageSrc && <img src={imageSrc} alt={forecast.weather_desc || "Cuaca"} className="w-12 h-12 object-contain" width="48" height="48" />}
                     <p className="text-2xl font-bold">{formatNumber(forecast.t)}°C</p>
                   </div>
-                  <p className="text-xs text-muted-foreground capitalize text-center mb-3 h-8">{forecast.weather_desc.toLowerCase()}</p>
+                  <p className="text-xs text-muted-foreground capitalize text-center mb-3 h-8">{(forecast.weather_desc || "—").toLowerCase()}</p>
                   <div className="space-y-1.5 text-xs text-muted-foreground mt-auto border-t border-gray-200 dark:border-gray-700 pt-2">
                     <div className="flex justify-between"><span>Kelembapan</span> <span className="font-medium text-foreground">{formatNumber(forecast.hu)}%</span></div>
                     <div className="flex justify-between"><span>Hujan</span> <span className="font-medium text-foreground">{formatNumber(forecast.tp, { decimals: 1 })} mm</span></div>

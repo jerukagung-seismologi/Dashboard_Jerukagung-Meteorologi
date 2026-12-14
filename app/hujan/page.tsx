@@ -130,20 +130,21 @@ function formatTimeLabel(isoLike: string): string {
 }
 
 function sum(values: number[]): number {
-  return values.reduce((a, b) => a + b, 0);
+  return values.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
 }
 
 function maxWithIndex(values: number[]): { max: number; index: number } {
   if (values.length === 0) return { max: 0, index: -1 };
-  let max = values[0];
-  let index = 0;
-  for (let i = 1; i < values.length; i++) {
-    if (values[i] > max) {
-      max = values[i];
+  let max = -Infinity;
+  let index = -1;
+  for (let i = 0; i < values.length; i++) {
+    const val = values[i];
+    if (Number.isFinite(val) && val > max) {
+      max = val;
       index = i;
     }
   }
-  return { max, index };
+  return index === -1 ? { max: 0, index: -1 } : { max, index };
 }
 
 function RainStatCard({
@@ -207,7 +208,7 @@ function RainContent() {
   }, []);
 
   const yesterdayData = useMemo(() => {
-    if (!hourly) {
+    if (!hourly || !Array.isArray(hourly.time)) {
       return {
         dateKey: "",
         times: [] as string[],
@@ -224,16 +225,21 @@ function RainContent() {
 
     const indices = hourly.time
       .map((t, i) => ({ t, i }))
-      .filter(({ t }) => t.startsWith(yKey))
+      .filter(({ t }) => typeof t === "string" && t.startsWith(yKey))
       .map(({ i }) => i);
+
+    const safeNum = (arr: number[] | undefined, i: number): number => {
+      const val = arr?.[i];
+      return typeof val === "number" && Number.isFinite(val) ? val : 0;
+    };
 
     return {
       dateKey: yKey,
       times: indices.map((i) => hourly.time[i]),
-      precipitation: indices.map((i) => hourly.precipitation[i]),
-      rain: indices.map((i) => hourly.rain[i]),
-      showers: indices.map((i) => hourly.showers[i]),
-      probability: indices.map((i) => hourly.precipitation_probability[i]),
+      precipitation: indices.map((i) => safeNum(hourly.precipitation, i)),
+      rain: indices.map((i) => safeNum(hourly.rain, i)),
+      showers: indices.map((i) => safeNum(hourly.showers, i)),
+      probability: indices.map((i) => safeNum(hourly.precipitation_probability, i)),
     };
   }, [hourly]);
 

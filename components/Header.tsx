@@ -16,7 +16,6 @@ const navItems = [
   { label: "Prediksi Musim", href: "/musim",       icon: MapIcon         },
   { label: "Statistik",      href: "/statistik",   icon: BarChart2       },
   { label: "Klimatologi",    href: "/klimatologi", icon: LineChart       },
-  { label: "Taman Alat 3D",  href: "/taman-alat",  icon: Box            },
 ];
 
 export default function Header() {

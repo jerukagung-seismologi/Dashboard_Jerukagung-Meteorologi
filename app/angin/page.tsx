@@ -44,6 +44,7 @@ const WIND_SPEED_BINS = [
  * Mengkonversi derajat ke arah 16 mata angin.
  */
 function degToDir16(deg: number): string {
+  if (!Number.isFinite(deg)) return "—";
   const idx = Math.round(((deg % 360) + 360) % 360 / 22.5) % 16;
   return COMPASS_DIRS[idx];
 }
@@ -61,14 +62,21 @@ function buildWindroseMatrix(
     for (const dir of COMPASS_DIRS) counts[bin.label][dir] = 0;
   }
 
-  for (let i = 0; i < directions.length; i++) {
-    const dir = degToDir16(directions[i]);
+  let validCount = 0;
+  const len = Math.min(directions.length, speeds.length);
+  for (let i = 0; i < len; i++) {
+    const rawDir = directions[i];
     const spd = speeds[i];
-    const bin = WIND_SPEED_BINS.find(b => spd <= b.max)!;
-    counts[bin.label][dir]++;
+    if (!Number.isFinite(rawDir) || !Number.isFinite(spd) || spd < 0) continue;
+    const dir = degToDir16(rawDir);
+    const bin = WIND_SPEED_BINS.find(b => spd <= b.max) ?? WIND_SPEED_BINS[WIND_SPEED_BINS.length - 1];
+    if (dir in counts[bin.label]) {
+      counts[bin.label][dir]++;
+      validCount++;
+    }
   }
 
-  const total = directions.length || 1;
+  const total = validCount || 1;
   return WIND_SPEED_BINS.map(bin => ({
     r:     COMPASS_DIRS.map(dir => (counts[bin.label][dir] / total) * 100),
     theta: [...COMPASS_DIRS],
@@ -81,18 +89,29 @@ function buildWindroseMatrix(
  * Menghitung statistik ringkasan dari data angin.
  */
 function calcWindStats(speeds: number[], directions: number[]) {
-  if (speeds.length === 0) return null;
-  const avg  = speeds.reduce((a, b) => a + b, 0) / speeds.length;
-  const max  = Math.max(...speeds);
-  const maxI = speeds.indexOf(max);
+  const pairs = speeds
+    .map((spd, i) => ({ spd, dir: directions[i] }))
+    .filter(({ spd, dir }) => Number.isFinite(spd) && Number.isFinite(dir));
+
+  if (pairs.length === 0) return null;
+
+  const avg = pairs.reduce((a, b) => a + b.spd, 0) / pairs.length;
+  let max = pairs[0].spd;
+  let maxDir = pairs[0].dir;
+  for (const p of pairs) {
+    if (p.spd > max) {
+      max = p.spd;
+      maxDir = p.dir;
+    }
+  }
   const dominant = degToDir16(
-    directions.reduce((a, b) => a + b, 0) / directions.length
+    pairs.reduce((a, b) => a + b.dir, 0) / pairs.length
   );
   return {
     avg,
     max,
     dominantDir: dominant,
-    maxDir: degToDir16(directions[maxI]),
+    maxDir: degToDir16(maxDir),
   };
 }
 
@@ -156,7 +175,9 @@ function WindRoseContent() {
 
   // Filter hanya data dari kemarin
   const yesterdayData = useMemo(() => {
-    if (!hourly) return { directions: [], speeds: [], gusts: [], times: [] };
+    if (!hourly || !Array.isArray(hourly.time)) {
+      return { directions: [], speeds: [], gusts: [], times: [] };
+    }
 
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
@@ -164,13 +185,18 @@ function WindRoseContent() {
 
     const indices = hourly.time
       .map((t, i) => ({ t, i }))
-      .filter(({ t }) => t.startsWith(yStr))
+      .filter(({ t }) => typeof t === "string" && t.startsWith(yStr))
       .map(({ i }) => i);
 
+    const safeNum = (arr: number[] | undefined, i: number): number => {
+      const val = arr?.[i];
+      return typeof val === "number" && Number.isFinite(val) ? val : NaN;
+    };
+
     return {
-      directions: indices.map(i => hourly.wind_direction_10m[i]),
-      speeds:     indices.map(i => hourly.wind_speed_10m[i]),
-      gusts:      indices.map(i => hourly.wind_gusts_10m[i]),
+      directions: indices.map(i => safeNum(hourly.wind_direction_10m, i)),
+      speeds:     indices.map(i => safeNum(hourly.wind_speed_10m, i)),
+      gusts:      indices.map(i => safeNum(hourly.wind_gusts_10m, i)),
       times:      indices.map(i => hourly.time[i]),
     };
   }, [hourly]);
